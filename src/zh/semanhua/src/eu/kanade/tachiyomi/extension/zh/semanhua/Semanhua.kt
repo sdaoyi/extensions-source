@@ -1,32 +1,30 @@
 package eu.kanade.tachiyomi.extension.zh.semanhua
 
-import android.content.SharedPreferences
-import androidx.preference.PreferenceScreen
-import eu.kanade.tachiyomi.network.GET
-import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.model.Filter
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
-import eu.kanade.tachiyomi.source.online.HttpSource
-import eu.kanade.tachiyomi.util.asJsoup
 import keiyoushi.annotation.Source
-import keiyoushi.utils.getPreferences
-import okhttp3.Request
+import keiyoushi.network.Fetch
+import keiyoushi.network.get
+import keiyoushi.source.KeiSource
+import keiyoushi.source.SMangaUpdate
+import keiyoushi.utils.asJsoup
+import kotlinx.serialization.json.JsonElement
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
 import okhttp3.Response
+import org.jsoup.nodes.Document
 
-@Source abstract class Semanhua :
-    HttpSource(),
-    ConfigurableSource {
+@Source
+abstract class Semanhua : KeiSource() {
 
     override val supportsLatest = true
 
-    private val preferences: SharedPreferences = getPreferences()
-
-    override fun headersBuilder() = super.headersBuilder()
-        .set("User-Agent", "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Mobile Safari/537.36")
+    override fun OkHttpClient.Builder.configureClient() = addInterceptor(ScrambledImageInterceptor())
 
     private fun getItems(response: Response): MangasPage {
         val document = response.asJsoup()
@@ -57,34 +55,45 @@ import okhttp3.Response
             }
         }
 
-        val result = MangasPage(
+        return MangasPage(
             mangas = manga,
             hasNextPage = false,
         )
-
-        return result
     }
 
     // -1全部 1完本
-    override fun popularMangaRequest(page: Int) = GET("$baseUrl/booklist?page=$page&cate=全部&end=-1", headers)
-    override fun popularMangaParse(response: Response): MangasPage = getItems(response)
+    override suspend fun getPopularManga(page: Int): MangasPage = getItems(client.get("$baseUrl/booklist?page=$page&cate=全部&end=-1", Fetch.DOCUMENT))
 
-    override fun latestUpdatesRequest(page: Int) = GET("$baseUrl/booklist?page=$page&cate=全部&end=1", headers)
-    override fun latestUpdatesParse(response: Response): MangasPage = getItems(response)
+    override suspend fun getLatestUpdates(page: Int): MangasPage = getItems(client.get("$baseUrl/booklist?page=$page&cate=全部&end=1", Fetch.DOCUMENT))
 
-    override fun searchMangaRequest(page: Int, query: String, filters: FilterList): Request = GET("$baseUrl/search?keyword=$query", headers)
-    override fun searchMangaParse(response: Response): MangasPage = getSearchItems(response)
+    override suspend fun getSearchMangaList(page: Int, query: String, filters: FilterList): MangasPage = getSearchItems(client.get("$baseUrl/search?keyword=$query", Fetch.DOCUMENT))
 
-    override fun mangaDetailsParse(response: Response): SManga = SManga.create().apply {
-        val document = response.asJsoup()
+    override suspend fun getMangaByUrl(url: HttpUrl): SManga? {
+        if (url.host != baseUrl.toHttpUrl().host) return null
+        return parseMangaDetails(client.get(url, Fetch.DOCUMENT).asJsoup())
+    }
+
+    private fun parseMangaDetails(document: Document): SManga = SManga.create().apply {
         title = document.selectFirst("p.detail-main-info-title")?.text() ?: "Unknown"
         thumbnail_url = document.selectFirst("div.detail-main-cover>img")?.attr("data-original")
         description = document.selectFirst("p.detail-desc")?.text()
         author = document.select("p.detail-main-info-author").getOrNull(2)?.text() ?: ""
     }
 
-    override fun chapterListParse(response: Response): List<SChapter> {
-        val document = response.asJsoup()
+    override suspend fun fetchMangaUpdate(
+        manga: SManga,
+        chapters: List<SChapter>,
+        fetchDetails: Boolean,
+        fetchChapters: Boolean,
+    ): SMangaUpdate {
+        val document = client.get(getMangaUrl(manga), Fetch.DOCUMENT).asJsoup()
+        return SMangaUpdate(
+            manga = parseMangaDetails(document),
+            chapters = parseChapterList(document),
+        )
+    }
+
+    private fun parseChapterList(document: Document): List<SChapter> {
         val chapters = document.select("#detail-list-select>li>a").map {
             SChapter.create().apply {
                 url = it.attr("href")
@@ -94,8 +103,8 @@ import okhttp3.Response
         return chapters.asReversed()
     }
 
-    override fun pageListParse(response: Response): List<Page> {
-        val document = response.asJsoup()
+    override suspend fun getPageList(chapter: SChapter): List<Page> {
+        val document = client.get(getChapterUrl(chapter), Fetch.DOCUMENT).asJsoup()
         val images = document.select("#cp_img>img").map { it.attr("data-original") }
 
         return images.mapIndexed { index, imageUrl ->
@@ -103,9 +112,7 @@ import okhttp3.Response
         }
     }
 
-    override fun imageUrlParse(response: Response) = throw UnsupportedOperationException()
-
-    override fun getFilterList() = FilterList(
+    override fun getFilterList(data: JsonElement?) = FilterList(
         Filter.Header("提示：搜尋時篩選無效"),
         StatusFilter(),
     )
@@ -121,5 +128,4 @@ import okhttp3.Response
             else -> ""
         }
     }
-    override fun setupPreferenceScreen(screen: PreferenceScreen) {}
 }

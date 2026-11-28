@@ -2,7 +2,6 @@ package eu.kanade.tachiyomi.extension.zh.niaoniaohm
 
 import android.content.SharedPreferences
 import androidx.preference.PreferenceScreen
-import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.model.Filter
 import eu.kanade.tachiyomi.source.model.FilterList
@@ -10,48 +9,31 @@ import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
-import eu.kanade.tachiyomi.source.online.HttpSource
-import eu.kanade.tachiyomi.util.asJsoup
 import keiyoushi.annotation.Source
+import keiyoushi.network.Fetch
+import keiyoushi.network.get
+import keiyoushi.source.KeiSource
+import keiyoushi.source.SMangaUpdate
+import keiyoushi.utils.asJsoup
 import keiyoushi.utils.getPreferences
-import okhttp3.Request
-import okhttp3.Response
+import kotlinx.serialization.json.JsonElement
+import org.jsoup.nodes.Document
 
 @Source
 abstract class Niaoniaohm :
-    HttpSource(),
+    KeiSource(),
     ConfigurableSource {
 
     override val supportsLatest = true
 
     private val preferences: SharedPreferences = getPreferences()
 
-    override fun popularMangaRequest(page: Int) = GET("$baseUrl/comics/all/ob/hits/st/all/page/$page", headers)
+    override suspend fun getPopularManga(page: Int): MangasPage = client.get("$baseUrl/comics/all/ob/hits/st/all/page/$page", Fetch.DOCUMENT).asJsoup().parseMangaList()
 
-    override fun popularMangaParse(response: Response): MangasPage {
-        val document = response.asJsoup()
-        val elements = document.select("ul.col_3_1>li")
-        val manga = elements.map {
-            SManga.create().apply {
-                title = it.selectFirst("a")!!.attr("title")
-                thumbnail_url = it.selectFirst("img")!!.attr("src")
-                url = it.selectFirst("a")!!.attr("href")
-            }
-        }
-        return MangasPage(
-            mangas = manga,
-            hasNextPage = elements.isNotEmpty(),
-        )
-    }
+    override suspend fun getLatestUpdates(page: Int): MangasPage = client.get("$baseUrl/comics/all/ob/time/st/all/page/$page", Fetch.DOCUMENT).asJsoup().parseMangaList()
 
-    override fun latestUpdatesRequest(page: Int) = GET("$baseUrl/comics/all/ob/time/st/all/page/$page", headers)
-
-    override fun latestUpdatesParse(response: Response): MangasPage = popularMangaParse(response)
-
-    override fun searchMangaRequest(page: Int, query: String, filters: FilterList): Request = GET("$baseUrl/search/$query/page/$page", headers)
-
-    override fun searchMangaParse(response: Response): MangasPage {
-        val document = response.asJsoup()
+    override suspend fun getSearchMangaList(page: Int, query: String, filters: FilterList): MangasPage {
+        val document = client.get("$baseUrl/search/$query/page/$page", Fetch.DOCUMENT).asJsoup()
         val elements = document.select("div.imgBox li>a.ImgA")
 
         val manga = elements.map {
@@ -69,37 +51,55 @@ abstract class Niaoniaohm :
         return MangasPage(manga, nextPage == "下一页")
     }
 
-    override fun mangaDetailsParse(response: Response): SManga = SManga.create().apply {
-        val document = response.asJsoup()
+    override suspend fun fetchMangaUpdate(
+        manga: SManga,
+        chapters: List<SChapter>,
+        fetchDetails: Boolean,
+        fetchChapters: Boolean,
+    ): SMangaUpdate {
+        val document = client.get(getMangaUrl(manga), Fetch.DOCUMENT).asJsoup()
+        return SMangaUpdate(parseDetails(document), parseChapters(document))
+    }
+
+    private fun parseDetails(document: Document) = SManga.create().apply {
         title = document.selectFirst("div#Cover img")!!.attr("title")
         thumbnail_url = document.selectFirst("div#Cover img")!!.attr("src")
         description = document.selectFirst("p.txtDesc")!!.text()
         author = document.selectFirst("p.txtItme")!!.text()
     }
 
-    override fun chapterListParse(response: Response): List<SChapter> {
-        val document = response.asJsoup()
-        val chapters = document.select("div#list li>a").map {
-            SChapter.create().apply {
-                url = it.attr("href")
-                name = it.text()
-            }
+    private fun parseChapters(document: Document): List<SChapter> = document.select("div#list li>a").map {
+        SChapter.create().apply {
+            url = it.attr("href")
+            name = it.text()
         }
-
-        return chapters
     }
 
-    override fun pageListParse(response: Response): List<Page> {
-        val images = response.asJsoup().select("div.img-wrap>img").map { it.attr("data-src") }
+    override suspend fun getPageList(chapter: SChapter): List<Page> {
+        val images = client.get(getChapterUrl(chapter), Fetch.DOCUMENT).asJsoup()
+            .select("div.img-wrap>img").map { it.attr("data-src") }
 
         return images.mapIndexed { index, imageUrl ->
             Page(index, imageUrl = imageUrl)
         }
     }
 
-    override fun imageUrlParse(response: Response) = throw UnsupportedOperationException()
+    private fun Document.parseMangaList(): MangasPage {
+        val elements = select("ul.col_3_1>li")
+        val manga = elements.map {
+            SManga.create().apply {
+                title = it.selectFirst("a")!!.attr("title")
+                thumbnail_url = it.selectFirst("img")!!.attr("src")
+                url = it.selectFirst("a")!!.attr("href")
+            }
+        }
+        return MangasPage(
+            mangas = manga,
+            hasNextPage = elements.isNotEmpty(),
+        )
+    }
 
-    override fun getFilterList() = FilterList(
+    override fun getFilterList(data: JsonElement?) = FilterList(
         Filter.Header("提示：搜尋時篩選無效"),
         StatusFilter(),
     )
