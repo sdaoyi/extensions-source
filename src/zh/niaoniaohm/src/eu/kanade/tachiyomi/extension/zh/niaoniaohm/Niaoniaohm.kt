@@ -42,7 +42,7 @@ abstract class Niaoniaohm :
             )
         }
         val pages = document.select("div.pagination-wrap li:last-child")
-        if (pages.size == 0) {
+        if (pages.isEmpty()) {
             return MangasPage(manga, false)
         }
         val nextPage = pages[0].text()
