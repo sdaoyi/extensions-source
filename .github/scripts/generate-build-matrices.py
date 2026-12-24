@@ -12,6 +12,11 @@ MULTISRC_LIB_REGEX = re.compile(r"^lib-multisrc/(?P<multisrc>\w+)")
 LIB_REGEX = re.compile(r"^lib/(?P<lib>\w+)")
 MODULE_REGEX = re.compile(r"^:src:(?P<lang>\w+):(?P<extension>\w+)$")
 PKG_NAME_REGEX = re.compile(r"""pkgName\s*=\s*["']([^"']+)["']""")
+# Fork builds only these extensions, as paths under src/.
+BUILD_MODULES = [
+    "zh/bacmh",
+    "zh/drmh",
+]
 CORE_FILES_REGEX = re.compile(
     r"^(common/|compiler/|core/|gradle/|build\.gradle\.kts|gradle\.properties|settings\.gradle\.kts|\.github/scripts/(publish-repo\.py|index))"
 )
@@ -150,6 +155,14 @@ def resolve_ext(multisrcs: set[str], libs: set[str]) -> set[tuple[str, str]]:
     return extensions
 
 def get_module_list(ref: str) -> tuple[list[str], list[str], list[str], bool]:
+    if BUILD_MODULES:
+        modules = sorted(f":src:{module.replace('/', ':')}" for module in BUILD_MODULES)
+        deleted = sorted(
+            resolve_module_suffix(ref, *module.split("/", 1))
+            for module in BUILD_MODULES
+        )
+        return modules, deleted, [], False
+
     diff_output = run_command(f"git diff --name-status {ref}").splitlines()
 
     changed_files = [

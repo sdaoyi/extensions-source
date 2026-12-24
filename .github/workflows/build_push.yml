@@ -104,11 +104,11 @@ jobs:
           done
 
           # One extension, so that what only extension builds need is cached too
-          extension=$(find src -mindepth 2 -maxdepth 2 -type d | sort | head -n 1)
+          extension=$(find src/zh -mindepth 1 -maxdepth 1 -type d | sort | head -n 1)
           MODULES+=(":${extension//\//:}")
 
           # Extensions with their own dependencies or unit tests, so that PR builds find those cached too
-          for dir in src/*/*; do
+          for dir in src/zh/*; do
             if [ -d "$dir/test" ] || grep -qE '^\s*(implementation|compileOnly|api)\(("|libs\.)' "$dir/build.gradle.kts"; then
               MODULES+=(":${dir//\//:}")
             fi
@@ -200,6 +200,9 @@ jobs:
       needs.build-extensions.result != 'failure' &&
       needs.build-extensions.result != 'cancelled' &&
       needs.prepare.outputs.delete != '[]'
+    permissions:
+      contents: write
+      actions: read
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -209,10 +212,10 @@ jobs:
         with:
           path: ~/apk-artifacts
 
-      - name: Checkout main branch
+      - name: Checkout source commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: main
+          ref: ${{ github.sha }}
           path: main
           persist-credentials: false
 
@@ -230,6 +233,7 @@ jobs:
           DELETE: ${{ needs.prepare.outputs.delete }}
           FULL_REBUILD: ${{ needs.prepare.outputs.full_rebuild }}
           GH_TOKEN: ${{ secrets.BOT_PAT }}
+          SIGNING_KEY_FINGERPRINT: ${{ secrets.SIGNING_KEY_FINGERPRINT }}
         run: |
           cd repo
           python -m pip install --user --upgrade protobuf
@@ -241,8 +245,8 @@ jobs:
             git add .
             git commit -m "Update extensions repo"
             git push
-            curl https://purge.jsdelivr.net/gh/sdaoyi/extensions@repo/index.json
-            curl https://purge.jsdelivr.net/gh/sdaoyi/extensions@repo/index.pb
+            curl https://purge.jsdelivr.net/gh/sdaoyi/extensions-source@repo/index.json
+            curl https://purge.jsdelivr.net/gh/sdaoyi/extensions-source@repo/index.pb
           else
             echo "No changes to commit"
           fi
