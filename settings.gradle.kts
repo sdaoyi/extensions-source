@@ -3,7 +3,7 @@
 pluginManagement {
     includeBuild("gradle/build-logic")
     repositories {
-        maven("https://mirrors.cloud.tencent.com/nexus/repository/maven-public")
+        //maven("https://mirrors.cloud.tencent.com/nexus/repository/maven-public")
         maven("https://repo.huaweicloud.com/repository/maven")
         maven("https://maven.aliyun.com/repository/public")
         maven("https://mirrors.cloud.tencent.com/nexus/repository/google-maven")
@@ -33,7 +33,7 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     @Suppress("UnstableApiUsage")
     repositories {
-        maven("https://mirrors.cloud.tencent.com/nexus/repository/maven-public")
+        //maven("https://mirrors.cloud.tencent.com/nexus/repository/maven-public")
         maven("https://repo.huaweicloud.com/repository/maven")
         maven("https://maven.aliyun.com/repository/public")
         maven("https://mirrors.cloud.tencent.com/nexus/repository/google-maven")
