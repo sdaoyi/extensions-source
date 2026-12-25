@@ -195,7 +195,7 @@ jobs:
     # Run whenever there's anything to publish, new/changed builds OR only deletions
     if: >-
       always() &&
-      github.repository == 'sdaoyi/extensions-source' &&
+      github.repository == 'sdaoyi/extensions' &&
       needs.prepare.result == 'success' &&
       needs.build-extensions.result != 'failure' &&
       needs.build-extensions.result != 'cancelled' &&
@@ -222,7 +222,7 @@ jobs:
       - name: Checkout repo branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: sdaoyi/extensions-source
+          repository: sdaoyi/extensions
           token: ${{ secrets.BOT_PAT }}
           ref: repo
           path: repo
@@ -245,8 +245,8 @@ jobs:
             git add .
             git commit -m "Update extensions repo"
             git push
-            curl https://purge.jsdelivr.net/gh/sdaoyi/extensions-source@repo/index.json
-            curl https://purge.jsdelivr.net/gh/sdaoyi/extensions-source@repo/index.pb
+            curl https://purge.jsdelivr.net/gh/sdaoyi/extensions@repo/index.json
+            curl https://purge.jsdelivr.net/gh/sdaoyi/extensions@repo/index.pb
           else
             echo "No changes to commit"
           fi

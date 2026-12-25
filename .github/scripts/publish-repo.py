@@ -19,7 +19,7 @@ ARTIFACTS_DIR = Path.home() / "apk-artifacts"
 # The checked-out `repo` branch we publish into (the working directory).
 REPO_DIR = Path.cwd()
 
-ICON_BASE_URL = "https://cdn.jsdelivr.net/gh/sdaoyi/extensions-source@dev"
+ICON_BASE_URL = "https://cdn.jsdelivr.net/gh/sdaoyi/extensions@dev"
 RELEASE_BASE_URL = f"https://github.com/{REPO_NAME}/releases/download"
 DEFAULT_SIGNING_KEY = "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2"
 ASSET_LIMIT = 495  # Actual limit is 1000 but we upload 2 items per extension.
@@ -176,7 +176,7 @@ index = index_pb2.Index(
     badgeLabel="KEI",
     signingKey=os.environ.get("SIGNING_KEY_FINGERPRINT") or DEFAULT_SIGNING_KEY,
     contact=index_pb2.Contact(
-        website="https://github.com/sdaoyi/extensions-source",
+        website="https://github.com/sdaoyi/extensions",
         discord="",
     ),
     extensionList=index_pb2.ExtensionList(extensions=final_extensions),
