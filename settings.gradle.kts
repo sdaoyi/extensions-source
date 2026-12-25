@@ -15,11 +15,7 @@ pluginManagement {
         if (System.getenv("CI") == "true") maven(url = "https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
         gradlePluginPortal()
-        maven("https://www.jitpack.io") {
-            content {
-                includeGroup("com.github.tachiyomiorg")
-            }
-        }
+        maven(url = "https://www.jitpack.io")
     }
 }
 
@@ -44,11 +40,7 @@ dependencyResolutionManagement {
         // Google's Maven Central mirror, as Maven Central rate-limits shared CI runners
         if (System.getenv("CI") == "true") maven(url = "https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
-        maven("https://www.jitpack.io") {
-            content {
-                includeGroup("com.github.tachiyomiorg")
-            }
-        }
+        maven(url = "https://www.jitpack.io")
     }
 }
 
